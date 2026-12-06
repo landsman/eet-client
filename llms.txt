@@ -2,14 +2,12 @@
 
 > A Java 8+ and Kotlin client for EET 2.0, the Czech electronic sales registration that starts on 2027-01-01. It
 > builds the SOAP message, signs it with the taxpayer's certificate, sends it, checks the tax office's signature on
-> the answer and returns a Result. Depends on the JDK, JSpecify and jackson-core (for the CA's renewal API). Published on GitHub Packages
-> (`cz.insuit:eet-client`), not Maven Central. Pre-1.0.
+> the answer and returns a Result. Depends on the JDK, JSpecify and jackson-core (for the CA's renewal API). Published on Maven Central
+> (`cz.insuit:eet-client`). Pre-1.0.
 
 Setting it up in a project:
 
-- Add `cz.insuit:eet-client` from the GitHub Packages repository `https://maven.pkg.github.com/landsman/eet-client`.
-  It asks for a token even for a public package (`read:packages`). Never write a token into the build file or the
-  repository.
+- Add `cz.insuit:eet-client` from Maven Central; no repository block or token is needed.
 - The certificate is the taxpayer's, one per EIČ, a `.p12` with a password downloaded from MOJE daně and valid for
   366 days. Store it encrypted; `Signer.fromPkcs12(in, password)` loads it, `Signer.of(key, certificate)` takes a
   key held elsewhere.
@@ -48,7 +46,7 @@ Mistakes to avoid:
 ## Docs
 
 - [What a merchant keeps an eye on](https://github.com/landsman/eet-client/blob/main/.docs/lifecycle.md): the whole cycle from the certificate to its renewal, and who does each step
-- [Installing](https://github.com/landsman/eet-client/blob/main/.docs/install.md): the artifact on GitHub Packages, for Gradle and Maven
+- [Installing](https://github.com/landsman/eet-client/blob/main/.docs/install.md): the dependency lines for Gradle and Maven
 - [Using the client](https://github.com/landsman/eet-client/blob/main/.docs/usage.md): sending a sale, the results, what is left to the caller
 - [Renewing the certificate](https://github.com/landsman/eet-client/blob/main/.docs/renewal.md): the CA's API, claim before acknowledge
 - [The official interface](https://github.com/landsman/eet-client/blob/main/spec/README.md): the state's WSDL, schema, sample requests and documents
