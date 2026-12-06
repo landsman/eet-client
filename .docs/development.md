@@ -12,7 +12,7 @@ so CI does not run it.
 project; keep it in step with the docs.
 
 A release is a tag `vX.Y.Z` on `main`, which [release.yml](../.github/workflows/release.yml) builds, tests, signs
-and publishes to Maven Central (`gh run watch` follows it; the job waits until Central has published the jar).
+and publishes to Maven Central (`gh run watch` follows it; the job waits until the Portal has validated the jar, and Central publishes it minutes later).
 **Central is immutable**: a version, once published, can never be replaced or deleted, and the next fix is the next
 tag. A `-rc` tag (`v0.5.0-rc1`) tries the pipeline without taking a real version number. `make publish` is what the
 workflow runs, and is not the intended way to release.
