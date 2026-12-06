@@ -17,8 +17,8 @@ test: ## run the tests
 lock: ## rewrite gradle.lockfile after a dependency changes, the vulnerability scan reads it
 	./gradlew dependencies --configuration runtimeClasspath --write-locks
 
-publish: ## build and publish the jar to GitHub Packages, as the release workflow does; RELEASE_VERSION=v0.1.0 releases
-	./gradlew build publish $(if $(RELEASE_VERSION),-PreleaseVersion=$(RELEASE_VERSION:v%=%))
+publish: ## build, sign and publish the jar to Maven Central, as the release workflow does; RELEASE_VERSION=v0.1.0 releases
+	./gradlew build publishToMavenCentral $(if $(RELEASE_VERSION),-PreleaseVersion=$(RELEASE_VERSION:v%=%))
 
 publish-local: ## install the jar into ~/.m2, to try it in another project without a token
 	./gradlew publishToMavenLocal

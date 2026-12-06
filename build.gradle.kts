@@ -1,12 +1,13 @@
+import com.vanniktech.maven.publish.DeploymentValidation
 import net.ltgt.gradle.errorprone.CheckSeverity
 import net.ltgt.gradle.errorprone.errorprone
 
 plugins {
     `java-library`
-    `maven-publish`
     id("com.diffplug.spotless") version "8.12.0"
     id("com.autonomousapps.dependency-analysis") version "3.20.4"
     id("net.ltgt.errorprone") version "5.2.0"
+    id("com.vanniktech.maven.publish") version "0.37.0"
 }
 
 // Compiled once, for Java 8, on whatever JDK runs Gradle; the tests run on the JDK -PtestsJdk names, so CI's
@@ -68,11 +69,6 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.14.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-}
-
-java {
-    withSourcesJar()
-    withJavadocJar()
 }
 
 tasks.jar {
@@ -181,43 +177,38 @@ dependencies {
     "errorprone"("com.uber.nullaway:nullaway:0.14.4")
 }
 
-// Published to this repository's GitHub Packages; a vX.Y.Z tag cuts a release (.github/workflows/release.yml).
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            from(components["java"])
-            pom {
-                name = project.name
-                description = project.description
-                url = "https://github.com/landsman/eet-client"
-                licenses {
-                    license {
-                        name = "Apache License 2.0"
-                        url = "https://www.apache.org/licenses/LICENSE-2.0"
-                    }
-                }
-                developers {
-                    developer {
-                        id = "landsman"
-                        name = "Michal Landsman"
-                    }
-                }
-                scm {
-                    url = "https://github.com/landsman/eet-client"
-                    connection = "scm:git:https://github.com/landsman/eet-client.git"
-                }
+// Published to Maven Central through the Central Portal; .docs/development.md says how a release is cut.
+mavenPublishing {
+    // Released as soon as the Portal has validated it: the tag was the decision. The job waits for validation, not
+    // for publishing: publishing once took Central longer than the plugin's 15 minutes and turned a good release
+    // red. A refused deployment still fails the run.
+    publishToMavenCentral(automaticRelease = true, validateDeployment = DeploymentValidation.VALIDATED)
+    // Central refuses unsigned artifacts. The key comes from the environment (.docs/development.md); without one,
+    // publishToMavenLocal still works, unsigned.
+    if (providers.gradleProperty("signingInMemoryKey").isPresent) {
+        signAllPublications()
+    }
+    pom {
+        name = project.name
+        description = project.description
+        url = "https://github.com/landsman/eet-client"
+        licenses {
+            license {
+                name = "Apache License 2.0"
+                url = "https://www.apache.org/licenses/LICENSE-2.0"
             }
         }
-    }
-    repositories {
-        maven {
-            name = "GitHubPackages"
-            url = uri("https://maven.pkg.github.com/landsman/eet-client")
-            // Set by GitHub Actions; a release from a laptop is not the way this one is cut.
-            credentials {
-                username = System.getenv("GITHUB_ACTOR")
-                password = System.getenv("GITHUB_TOKEN")
+        developers {
+            developer {
+                id = "landsman"
+                name = "Michal Landsman"
+                url = "https://www.insuit.cz"
             }
+        }
+        scm {
+            url = "https://github.com/landsman/eet-client"
+            connection = "scm:git:https://github.com/landsman/eet-client.git"
+            developerConnection = "scm:git:ssh://git@github.com/landsman/eet-client.git"
         }
     }
 }
