@@ -53,6 +53,9 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.withType<Javadoc>().configureEach {
     // A comment on every accessor would only repeat its name; broken links still fail.
     (options as StandardJavadocDocletOptions).addStringOption("Xdoclint:all,-missing", "-quiet")
+    // JDK 23+ bundles about 4 MB of DejaVu fonts into every javadoc jar, which counts against Central's monthly
+    // release size; the browser's own fonts read the same.
+    (options as StandardJavadocDocletOptions).addBooleanOption("-no-fonts", true)
 }
 
 description = "A client for EET 2.0, the Czech electronic sales registration"
