@@ -5,7 +5,7 @@ import net.ltgt.gradle.errorprone.errorprone
 plugins {
     `java-library`
     id("com.diffplug.spotless") version "8.12.0"
-    id("com.autonomousapps.dependency-analysis") version "3.20.4"
+    id("com.autonomousapps.dependency-analysis") version "3.21.0"
     id("net.ltgt.errorprone") version "5.2.0"
     id("com.vanniktech.maven.publish") version "0.37.0"
 }
