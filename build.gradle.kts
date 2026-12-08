@@ -69,7 +69,7 @@ dependencies {
     implementation("com.fasterxml.jackson.core:jackson-core:2.23.0")
 
     // JUnit 6 needs Java 17, and the tests run on 8.
-    testImplementation(platform("org.junit:junit-bom:5.14.4"))
+    testImplementation(platform("org.junit:junit-bom:5.14.5"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
