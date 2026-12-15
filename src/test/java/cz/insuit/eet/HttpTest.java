@@ -98,6 +98,42 @@ class HttpTest {
         }
     }
 
+    @Test
+    void anAnswerOverTheCapFailsTheRead() throws Exception {
+        byte[] huge = new byte[Http.MAX_ANSWER_BYTES + 1];
+        HttpServer server = server(exchange -> {
+            exchange.sendResponseHeaders(200, huge.length);
+            exchange.getResponseBody().write(huge);
+            exchange.close();
+        });
+        try {
+            URI uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+            assertThrows(IOException.class, () -> Http.exchange(Http.open(uri, "GET", TIMEOUT), null));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void anAnswerOverTheCapWithoutALengthFailsTheReadToo() throws Exception {
+        byte[] huge = new byte[Http.MAX_ANSWER_BYTES + 1];
+        HttpServer server = server(exchange -> {
+            exchange.sendResponseHeaders(200, 0); // chunked, no length up front
+            try {
+                exchange.getResponseBody().write(huge);
+            } catch (IOException clientLeft) {
+                // the client gave up at the cap, as it should
+            }
+            exchange.close();
+        });
+        try {
+            URI uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+            assertThrows(IOException.class, () -> Http.exchange(Http.open(uri, "GET", TIMEOUT), null));
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private static HttpServer server(HttpHandler handler) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", handler);
