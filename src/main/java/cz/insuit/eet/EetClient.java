@@ -60,21 +60,25 @@ public final class EetClient implements AutoCloseable {
     }
 
     /**
-     * Checks a stored {@link Result.Exchange} again, for an audit, without sending anything: that its response is a
-     * confirmation of this very message, signed over its Body by the tax office. The certificate is judged at the
-     * time of the answer ({@code dat_prij}), not now, so one that has expired since still passes. Revocation is not
-     * checked, and nothing here says the sale is registered: only that the answer is the tax office's.
+     * Checks a stored {@link Result.Exchange} again, for an audit, without sending anything: that the request is an
+     * unchanged signed message with this exchange's id, and that the response is a confirmation (POK) of that id,
+     * signed over its Body by the tax office. {@code environment} is the one the exchange was sent to, as the same
+     * check on {@link #send}: a playground answer is not evidence in production.
+     *
+     * <p>The certificate is judged at the time of the answer ({@code dat_prij}), not now, so one that has expired
+     * since still passes. The roots are the I.CA ones this library bundles, and a root it retires would fail the old
+     * answers it issued, so retired roots stay. Revocation is not checked. Only confirmations are audited: an error
+     * or a dry-run answer is reported as "not a confirmation".
      *
      * @return why the evidence does not hold, empty when it does
      */
-    public static Optional<String> audit(Result.Exchange exchange) {
-        return Optional.ofNullable(audit(exchange, ICA_ROOTS, ICA_INTERMEDIATES, TAX_OFFICE));
+    public static Optional<String> audit(Result.Exchange exchange, Environment environment) {
+        return Optional.ofNullable(audit(exchange, environment, ICA_ROOTS, ICA_INTERMEDIATES, TAX_OFFICE));
     }
 
-    // ponytail: the bundled I.CA roots only; an answer issued under a retired root needs that root kept in the
-    // resources.
     static @Nullable String audit(
             Result.Exchange exchange,
+            Environment environment,
             List<X509Certificate> anchors,
             List<X509Certificate> intermediates,
             String organizationIdentifier) {
@@ -86,13 +90,18 @@ public final class EetClient implements AutoCloseable {
         } catch (Soap.InvalidResponseException e) {
             return e.getMessage();
         }
-        if (response.pok == null) return "the response is not a confirmation";
+        if (response.pok == null) return "the response is not a confirmation: it is an error or a dry run";
         String id = response.messageId;
         if (id == null || !id.equalsIgnoreCase(exchange.messageId().toString())) {
             return "the response answers message " + id + ", not " + exchange.messageId();
         }
+        if (response.test != (environment == Environment.PLAYGROUND)) {
+            return "test=" + response.test + " in an answer from " + environment;
+        }
         OffsetDateTime at = response.receivedAt;
-        if (at == null) return "the response has no dat_prij to check the certificate at";
+        if (at == null) return "the response has no valid dat_prij to check the certificate at";
+        String requestProblem = Soap.requestProblem(exchange.request(), exchange.messageId());
+        if (requestProblem != null) return requestProblem;
         return Soap.verify(response.document, anchors, intermediates, organizationIdentifier, at.toInstant());
     }
 

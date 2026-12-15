@@ -47,10 +47,13 @@ The answer is trusted only when it is signed over its Body by a certificate of t
 (`organizationIdentifier=NTRCZ-72080043`) issued under I.CA's root, valid at the time of reading. Revocation is not
 checked, so reading an answer makes no network call.
 
-To check a stored `exchange()` again later, for an audit, call `EetClient.audit(exchange)`: it is empty when the
-response is a confirmation of that message signed by the tax office, and otherwise says why not. The certificate is
-judged at the time of the answer, so one that has expired since still passes. It sends nothing, does not check
-revocation, and does not say the sale is registered.
+To check a stored `exchange()` again later, for an audit, call `EetClient.audit(exchange, environment)` with the
+environment it was sent to. It is empty when the request is an unchanged signed message with that id and the
+response is a confirmation of it signed by the tax office, and otherwise says why not. The certificate is judged at
+the time of the answer (`dat_prij`), so one that has expired since still passes. It sends nothing, audits only
+confirmations (an error or a dry run is "not a confirmation"), does not check revocation, and does not say whose
+request it was. The roots are the ones the library bundles, so a root it ever retires would fail the old answers it
+issued: retired roots stay.
 
 The connection is the JDK's `HttpURLConnection`, so the JVM's settings for it apply here too: the proxy properties,
 `http.keepAlive`, and `http.maxConnections`, which keeps at most 5 idle connections per host. When sending for many

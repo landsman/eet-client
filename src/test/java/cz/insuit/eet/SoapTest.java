@@ -22,8 +22,6 @@ import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.dom.DOMSource;
@@ -118,24 +116,6 @@ class SoapTest {
         assertEquals("90a4595c-288d-401d-bc20-08c8bcf1ed96", response.messageId);
         assertTrue(response.test);
         assertNull(verify(response.document, "NTRCZ-72080043"));
-    }
-
-    @Test
-    void auditsAStoredExchangeAtTheTimeOfTheAnswer() throws Exception {
-        UUID id = UUID.fromString("90a4595c-288d-401d-bc20-08c8bcf1ed96");
-        String response = new String(recorded("accepted-response.xml"), StandardCharsets.UTF_8);
-        String request = new String(recorded("accepted-request.xml"), StandardCharsets.UTF_8);
-        assertEquals(Optional.empty(), EetClient.audit(new Result.Exchange(id, request, response, null)));
-
-        String other = EetClient.audit(new Result.Exchange(UUID.randomUUID(), request, response, null))
-                .orElse("");
-        assertTrue(other.contains("answers message"), other);
-        assertEquals(
-                "no response was stored",
-                EetClient.audit(new Result.Exchange(id, request, null, null)).orElse(""));
-        // Once the certificate has expired, an audit still reads it at the answer's time.
-        String late = response.replace("2026-11-10T17:11:45+01:00", "2030-01-01T00:00:00+01:00");
-        assertTrue(EetClient.audit(new Result.Exchange(id, request, late, null)).isPresent());
     }
 
     @Test

@@ -3,9 +3,11 @@ package cz.insuit.eet;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.cert.CertPathBuilder;
 import java.security.cert.CertStore;
+import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.CollectionCertStoreParameters;
 import java.security.cert.PKIXBuilderParameters;
@@ -226,13 +228,14 @@ final class Soap {
 
         Element hlavicka = only(odpoved, EET_NS, "Hlavicka");
         String messageId = hlavicka == null ? null : attribute(hlavicka, "uuid_zpravy");
+        // Read leniently: sending never needs it, so an odd value must not turn an answer into an unexpected one.
         OffsetDateTime receivedAt = null;
         String datPrij = hlavicka == null ? null : attribute(hlavicka, "dat_prij");
         if (datPrij != null) {
             try {
                 receivedAt = OffsetDateTime.parse(datPrij);
             } catch (DateTimeParseException e) {
-                throw new InvalidResponseException("not a time: " + datPrij);
+                // left null; only an audit needs it and says so
             }
         }
         List<Result.Warning> warnings = new ArrayList<>();
@@ -296,10 +299,40 @@ final class Soap {
         } catch (GeneralSecurityException e) {
             return "the signing certificate does not chain to a trusted issuer: " + e.getMessage();
         }
+        // PKIX does not date a certificate that is itself a trust anchor.
+        try {
+            signer.checkValidity(Date.from(at));
+        } catch (CertificateException e) {
+            return "the signing certificate was not valid at " + at + ": " + e.getMessage();
+        }
 
         String owner = organizationIdentifier(signer.getSubjectX500Principal());
         if (!organizationIdentifier.equals(owner)) {
             return "the signing certificate belongs to " + owner + ", not " + organizationIdentifier;
+        }
+        return null;
+    }
+
+    /**
+     * Why a stored request cannot be the one {@code messageId} names: its signature must match its Body and its
+     * {@code uuid_zpravy} must be that id. Whose certificate signed it is not judged, only that nothing was changed.
+     *
+     * @return null when it checks out, otherwise why not
+     */
+    static @Nullable String requestProblem(String request, UUID messageId) {
+        Document doc;
+        try {
+            doc = parser().parse(new ByteArrayInputStream(request.getBytes(StandardCharsets.UTF_8)));
+            signedBy(doc);
+        } catch (SAXException | IOException | InvalidResponseException e) {
+            return "the stored request is not a signed message: " + e.getMessage();
+        }
+        Element body = only(doc.getDocumentElement(), SOAP_NS, "Body");
+        Element trzba = body == null ? null : only(body, EET_NS, "Trzba");
+        Element hlavicka = trzba == null ? null : only(trzba, EET_NS, "Hlavicka");
+        String id = hlavicka == null ? null : attribute(hlavicka, "uuid_zpravy");
+        if (id == null || !id.equalsIgnoreCase(messageId.toString())) {
+            return "the stored request is message " + id + ", not " + messageId;
         }
         return null;
     }
