@@ -1,6 +1,7 @@
 package cz.insuit.eet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,6 +17,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,11 +42,11 @@ class RemoteKeyTest {
         KmsProvider() {
             super("test-kms", "1", "signs by a remote call");
             put("Signature.SHA256withRSA", RemoteSignature.class.getName());
-            put("Signature.SHA256withRSA SupportedKeyClasses", RemoteKey.class.getName());
         }
     }
 
     private static volatile boolean down;
+    private static final AtomicInteger signed = new AtomicInteger();
 
     @BeforeAll
     static void register() {
@@ -116,6 +118,7 @@ class RemoteKeyTest {
         @Override
         protected byte[] engineSign() throws SignatureException {
             if (down) throw new SignatureException("the KMS did not answer");
+            signed.incrementAndGet();
             return signing().sign();
         }
 
@@ -146,22 +149,26 @@ class RemoteKeyTest {
     @Test
     void aProviderThatSignsRemotelyMakesAMessageTheServiceAccepts() throws Exception {
         down = false;
+        int before = signed.get();
         Document doc = SoapTest.parse(
                 Soap.request(Submission.of(SoapTest.sale()), Instant.now().atOffset(ZoneOffset.UTC), remote()));
         assertEquals(TestKeys.signer().certificate(), Soap.signedBy(doc));
+        assertEquals(before + 1, signed.get(), "the provider signed it");
     }
 
     @Test
     void theRenewalTokenIsSignedThroughTheProviderToo() throws Exception {
         down = false;
         Renewal viaKms = new Renewal(URI.create("http://127.0.0.1:1/api"), remote(), Clock.systemUTC());
+        viaKms.close(); // token() holds nothing open
+        int before = signed.get();
         String token = viaKms.token();
+        assertEquals(before + 1, signed.get(), "the provider signed it");
         String[] parts = token.split("\\.", -1);
         Signature check = Signature.getInstance("SHA256withRSA");
         check.initVerify(TestKeys.signer().certificate());
         check.update((parts[0] + "." + parts[1]).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         assertTrue(check.verify(Base64.getUrlDecoder().decode(parts[2])));
-        viaKms.close();
     }
 
     @Test
@@ -173,8 +180,13 @@ class RemoteKeyTest {
                     () -> Soap.request(
                             Submission.of(SoapTest.sale()), Instant.now().atOffset(ZoneOffset.UTC), remote()));
             assertEquals("could not sign the message", e.getMessage());
+            Throwable cause = e.getCause();
+            while (cause != null && !(cause instanceof SignatureException)) cause = cause.getCause();
+            assertNotNull(cause, "a SignatureException is in the chain");
+            assertEquals("the KMS did not answer", cause.getMessage());
         } finally {
             down = false;
         }
+        Soap.request(Submission.of(SoapTest.sale()), Instant.now().atOffset(ZoneOffset.UTC), remote());
     }
 }

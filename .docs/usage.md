@@ -43,18 +43,6 @@ negated. One `EetClient` per certificate.
 The certificate is the taxpayer's: they download it as a `.p12` with a password from MOJE daně, and it is valid
 for 366 days. `Signer.of(key, certificate)` takes a key held somewhere else.
 
-## A key in an HSM or a KMS
-
-`Signer.of(key, certificate)` works with any key whose JCA provider is registered, because the JDK's XML signature and
-the renewal's JWT both ask `Signature.getInstance("SHA256withRSA")` and the JVM hands the key to the provider that
-accepts its class. A PKCS#11 HSM (`SunPKCS11`) and a cloud KMS that ships a JCA provider need nothing from this
-library: register the provider, load the key from it, pass it in. A KMS that is only an HTTP API ("sign these
-bytes") fits the same way, with a small provider of your own whose `Signature` sends the digest to it;
-`RemoteKeyTest` is a working one. No API of this library is involved.
-
-A signing that fails (the KMS is down or slow) is an `IllegalStateException` from `send`, not a `Result`: nothing
-reached the tax office, so retry the same `submission`. Put the timeout in your provider; this library has none for it.
-
 The answer is trusted only when it is signed over its Body by a certificate of the tax office
 (`organizationIdentifier=NTRCZ-72080043`) issued under I.CA's root, valid at the time of reading. Revocation is not
 checked, so reading an answer makes no network call.
@@ -66,6 +54,19 @@ merchants at once, raise it, or every send past the fifth at a time opens a conn
 as the JDK does by default. The timeout covers connecting and then each read, not the name lookup. An interrupt does
 not stop a send on a platform thread, which waits out its timeouts; on a virtual thread it closes the socket, and the
 send comes back `Uncertain` with `Reason.NETWORK`.
+
+## A key in an HSM or a KMS
+
+`Signer.of(key, certificate)` works with any key whose JCA provider is registered: the XML signature and the
+renewal's JWT both ask `Signature.getInstance("SHA256withRSA")`, and the JVM hands the key to the provider that
+accepts it. A PKCS#11 HSM (`SunPKCS11`) or a KMS that ships a JCA provider needs nothing from this library: register
+the provider, load the key from it, pass it in. A KMS that is only an HTTP API ("sign these bytes") fits with a small
+provider of your own whose `Signature` sends the digest to it; see `src/test/java/cz/insuit/eet/RemoteKeyTest.java`.
+
+Have that `Signature` throw `SignatureException` when the KMS fails, and a failed signing is an
+`IllegalStateException` from `send`, not a `Result`. Nothing has reached the tax office, so call `send` again with
+the same `Submission` (not `resend()`, which is for an `Uncertain` result). A hung KMS blocks `send`: this library
+has no timeout for it, so put one in your provider.
 
 ## Logging, and what support asks for
 

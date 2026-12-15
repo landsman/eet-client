@@ -10,7 +10,7 @@ Setting it up in a project:
 - Add `cz.insuit:eet-client` from Maven Central; no repository block or token is needed.
 - The certificate is the taxpayer's, one per EIČ, a `.p12` with a password downloaded from MOJE daně and valid for
   366 days. Store it encrypted; `Signer.fromPkcs12(in, password)` loads it, `Signer.of(key, certificate)` takes a
-  key held elsewhere.
+  key held elsewhere; a key in an HSM or KMS signs through its JCA provider, see usage.md.
 - `EetClient.builder(Environment.PLAYGROUND or PRODUCTION, signer).build()`, one per certificate. The timeout may not
   be under 2 seconds.
 - `Sale.of(eic, unitId, registerId, sequenceNumber, time, total)`, optional parts through `with…` methods;
