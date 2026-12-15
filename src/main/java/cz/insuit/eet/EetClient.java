@@ -60,23 +60,29 @@ public final class EetClient implements AutoCloseable {
     }
 
     /**
-     * Checks a stored {@link Result.Exchange} again, for an audit, without sending anything: that the request is an
-     * unchanged signed message with this exchange's id, and that the response is a confirmation (POK) of that id,
-     * signed over its Body by the tax office. {@code environment} is the one the exchange was sent to, as the same
-     * check on {@link #send}: a playground answer is not evidence in production.
+     * Checks a stored {@link Result.Exchange} again, for an audit, without sending anything. Keep the request and the
+     * response byte for byte, and the {@link Environment} they were sent to: a changed character breaks the
+     * signature.
      *
-     * <p>The certificate is judged at the time of the answer ({@code dat_prij}), not now, so one that has expired
-     * since still passes. The roots are the I.CA ones this library bundles, and a root it retires would fail the old
-     * answers it issued, so retired roots stay. Revocation is not checked. Only confirmations are audited: an error
-     * or a dry-run answer is reported as "not a confirmation".
+     * <p>It holds when the response is a confirmation (POK) of the exchange's message id, signed over its Body by
+     * the tax office, from that environment (a playground answer is no evidence in production), and the request is
+     * an unchanged signed message carrying the same id. The certificate is judged at the time the answer says it was
+     * given ({@code dat_prij}), not now, so one that has expired since still passes.
      *
-     * @return why the evidence does not hold, empty when it does
+     * <p>What a pass does not prove: the request and the answer are tied only by the message id, because the answer
+     * carries nothing of the sale, and whose certificate signed the request is not judged. The time is the signer's
+     * own word, and revocation is not checked, so a leaked key of an expired tax office certificate could forge an
+     * answer. Only confirmations are audited: an error or a dry run is reported as not a confirmation. The roots
+     * are the I.CA ones this library bundles, so a root it retires would fail the old answers it issued: retired
+     * roots stay.
+     *
+     * @return why the evidence does not hold, empty when nothing is wrong
      */
-    public static Optional<String> audit(Result.Exchange exchange, Environment environment) {
-        return Optional.ofNullable(audit(exchange, environment, ICA_ROOTS, ICA_INTERMEDIATES, TAX_OFFICE));
+    public static Optional<String> auditProblem(Result.Exchange exchange, Environment environment) {
+        return Optional.ofNullable(auditProblem(exchange, environment, ICA_ROOTS, ICA_INTERMEDIATES, TAX_OFFICE));
     }
 
-    static @Nullable String audit(
+    static @Nullable String auditProblem(
             Result.Exchange exchange,
             Environment environment,
             List<X509Certificate> anchors,
@@ -102,7 +108,11 @@ public final class EetClient implements AutoCloseable {
         if (at == null) return "the response has no valid dat_prij to check the certificate at";
         String requestProblem = Soap.requestProblem(exchange.request(), exchange.messageId());
         if (requestProblem != null) return requestProblem;
-        return Soap.verify(response.document, anchors, intermediates, organizationIdentifier, at.toInstant());
+        try {
+            return Soap.verify(response.document, anchors, intermediates, organizationIdentifier, at.toInstant());
+        } catch (IllegalArgumentException e) {
+            return "dat_prij is out of range: " + at;
+        }
     }
 
     /** A builder for a client that sends to {@code environment}, signing with {@code signer}. */

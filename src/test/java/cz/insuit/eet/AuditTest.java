@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
-/** {@link EetClient#audit} on the recorded playground exchange, and on answers signed by the test key. */
+/** {@link EetClient#auditProblem} on the recorded playground exchange, and on answers signed by the test key. */
 class AuditTest {
 
     private static final UUID ID = UUID.fromString("90a4595c-288d-401d-bc20-08c8bcf1ed96");
@@ -25,7 +25,7 @@ class AuditTest {
 
     @Test
     void aRecordedConfirmationHolds() throws Exception {
-        assertEquals(Optional.empty(), EetClient.audit(recorded(), Environment.PLAYGROUND));
+        assertEquals(Optional.empty(), EetClient.auditProblem(recorded(), Environment.PLAYGROUND));
     }
 
     @Test
@@ -87,7 +87,7 @@ class AuditTest {
 
     @Test
     void aConfirmationFromSomebodyElseIsRefused() throws Exception {
-        String problem = present(EetClient.audit(
+        String problem = present(EetClient.auditProblem(
                 recorded(),
                 Environment.PLAYGROUND,
                 Collections.emptyList(),
@@ -110,25 +110,57 @@ class AuditTest {
         assertEquals(null, Soap.parse(signedResponse("yesterday").getBytes(StandardCharsets.UTF_8)).receivedAt);
     }
 
-    private static @Nullable String signed(String datPrij) throws Exception {
+    @Test
+    void aTimeOutsideTheCertificatesValidityOrOutOfRangeIsRefused() throws Exception {
+        assertTrue(present(signed("2040-01-01T00:00:00+01:00")).startsWith("the signing certificate was not valid at"));
+        assertTrue(present(signed("+999999999-12-31T00:00:00Z")).startsWith("dat_prij is out of range"));
+    }
+
+    @Test
+    void anAnswerWithoutADatePrijOrAMessageIdIsRefused() throws Exception {
+        assertTrue(present(signed(null)).startsWith("the response has no valid dat_prij"));
+        String problem = present(
+                signedWith(OffsetDateTime.now(ZoneOffset.UTC).plusDays(1).toString(), TAX_OFFICE, false));
+        assertTrue(problem.startsWith("the response answers message null"), problem);
+    }
+
+    @Test
+    void aConfirmationSignedForAnotherOrganisationIsRefused() throws Exception {
+        String problem = present(
+                signedWith(OffsetDateTime.now(ZoneOffset.UTC).plusDays(1).toString(), "NTRCZ-00000000", true));
+        assertTrue(problem.startsWith("the signing certificate belongs to " + TAX_OFFICE), problem);
+    }
+
+    @Test
+    void aRequestThatIsNotXmlIsRefused() throws Exception {
+        String problem = problem(new Result.Exchange(ID, "<x", recorded().response(), null), Environment.PLAYGROUND);
+        assertTrue(problem.startsWith("the stored request is not a signed message"), problem);
+    }
+
+    private static @Nullable String signed(@Nullable String datPrij) throws Exception {
+        return signedWith(datPrij, TAX_OFFICE, true);
+    }
+
+    private static @Nullable String signedWith(@Nullable String datPrij, String organization, boolean withId)
+            throws Exception {
         Signer key = TestKeys.signer();
         Submission submission = Submission.of(SoapTest.sale());
         String request =
                 new String(Soap.request(submission, OffsetDateTime.now(ZoneOffset.UTC), key), StandardCharsets.UTF_8);
-        String response = signedResponse(submission.messageId(), datPrij, key);
-        return EetClient.audit(
+        String response = signedResponse(withId ? submission.messageId() : null, datPrij, key);
+        return EetClient.auditProblem(
                 new Result.Exchange(submission.messageId(), request, response, null),
                 Environment.PRODUCTION,
                 Collections.singletonList(key.certificate()),
                 Collections.emptyList(),
-                TAX_OFFICE);
+                organization);
     }
 
     private static String signedResponse(String datPrij) throws Exception {
         return signedResponse(UUID.randomUUID(), datPrij, TestKeys.signer());
     }
 
-    private static String signedResponse(UUID id, String datPrij, Signer key) {
+    private static String signedResponse(@Nullable UUID id, @Nullable String datPrij, Signer key) {
         Document doc = Soap.newDocument();
         Element envelope = doc.createElementNS(Soap.SOAP_NS, "soapenv:Envelope");
         // Declared as attributes, which is all the canonicalisation reads, as Soap.request does for its own prefixes.
@@ -142,8 +174,8 @@ class AuditTest {
         Element odpoved = doc.createElementNS(Soap.EET_NS, "eet:Odpoved");
         body.appendChild(odpoved);
         Element hlavicka = doc.createElementNS(Soap.EET_NS, "eet:Hlavicka");
-        hlavicka.setAttribute("uuid_zpravy", id.toString());
-        hlavicka.setAttribute("dat_prij", datPrij);
+        if (id != null) hlavicka.setAttribute("uuid_zpravy", id.toString());
+        if (datPrij != null) hlavicka.setAttribute("dat_prij", datPrij);
         odpoved.appendChild(hlavicka);
         Element potvrzeni = doc.createElementNS(Soap.EET_NS, "eet:Potvrzeni");
         potvrzeni.setAttribute("pok", "62ebb536-7dec-47a9-8786-986a62bcf140");
@@ -165,7 +197,8 @@ class AuditTest {
     }
 
     private static String problem(Result.Exchange exchange, Environment environment) {
-        return EetClient.audit(exchange, environment).orElseThrow(() -> new AssertionError("expected a problem"));
+        return EetClient.auditProblem(exchange, environment)
+                .orElseThrow(() -> new AssertionError("expected a problem"));
     }
 
     private static String present(@Nullable String problem) {

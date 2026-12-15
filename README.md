@@ -41,6 +41,7 @@ Checked against the state's playground. Published on Maven Central.
 | Sending an uncertain sale again | ✅, `submission.resend()`; the queue is yours |
 | Storno of a sale | ✅ |
 | Checking the tax office's signature on the answer | ✅ |
+| Checking a stored answer again for an audit | ✅, `EetClient.auditProblem`; no network |
 | Renewing the certificate through the CA's API | ✅, not on the playground, which has no CA |
 
 Licence: [Apache 2.0](LICENSE)
