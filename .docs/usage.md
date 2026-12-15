@@ -55,6 +55,19 @@ as the JDK does by default. The timeout covers connecting and then each read, no
 not stop a send on a platform thread, which waits out its timeouts; on a virtual thread it closes the socket, and the
 send comes back `Uncertain` with `Reason.NETWORK`.
 
+## A key in an HSM or a KMS
+
+`Signer.of(key, certificate)` works with any key whose JCA provider is registered: the XML signature and the
+renewal's JWT both ask `Signature.getInstance("SHA256withRSA")`, and the JVM hands the key to the provider that
+accepts it. A PKCS#11 HSM (`SunPKCS11`) or a KMS that ships a JCA provider needs nothing from this library: register
+the provider, load the key from it, pass it in. A KMS that is only an HTTP API ("sign these bytes") fits with a small
+provider of your own whose `Signature` sends the digest to it; see `src/test/java/cz/insuit/eet/RemoteKeyTest.java`.
+
+Have that `Signature` throw `SignatureException` when the KMS fails, and a failed signing is an
+`IllegalStateException` from `send`, not a `Result`. Nothing has reached the tax office, so call `send` again with
+the same `Submission` (not `resend()`, which is for an `Uncertain` result). A hung KMS blocks `send`: this library
+has no timeout for it, so put one in your provider.
+
 ## Logging, and what support asks for
 
 The client logs nothing. Log the whole `result.toString()`, not a field of it: the kind, the code or reason with
