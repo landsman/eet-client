@@ -100,7 +100,7 @@ class HttpTest {
 
     @Test
     void anAnswerOverTheCapFailsTheRead() throws Exception {
-        byte[] huge = new byte[Http.MAX_ANSWER + 1];
+        byte[] huge = new byte[Http.MAX_ANSWER_BYTES + 1];
         HttpServer server = server(exchange -> {
             exchange.sendResponseHeaders(200, huge.length);
             exchange.getResponseBody().write(huge);
