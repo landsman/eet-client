@@ -23,7 +23,7 @@ flowchart TB
         build["Sale.of, Submission.of"]:::lib
         send["EetClient.send<br/>signs, sends, checks the tax office's signature"]:::lib
         result{"Result"}:::lib
-        accepted["Accepted: store the POK and the exchange"]:::app
+        accepted["Accepted: store the POK and the exchange<br/>EetClient.auditProblem checks it again later"]:::app
         uncertain["Uncertain: no clear answer<br/>queue it in the database, in the sale's transaction"]:::app
         resend["submission.resend()<br/>new message id, same sale"]:::lib
         rejected["Rejected: the tax office refused the data<br/>fix it and send again"]:::app
