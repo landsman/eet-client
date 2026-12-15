@@ -79,7 +79,7 @@ final class Http {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
             for (int n; (n = stream.read(buffer)) != -1; ) {
-                if (out.size() + n > MAX_ANSWER) throw new IOException("the answer is over " + MAX_ANSWER + " bytes");
+                if (out.size() + n > MAX_ANSWER) throw new IOException("the answer is over " + MAX_ANSWER / 1_000_000 + " MB");
                 out.write(buffer, 0, n);
             }
             return out.toByteArray();
