@@ -25,6 +25,9 @@ final class Http {
     // The JDK checks the name against the certificate first and asks a verifier only when that failed.
     private static final HostnameVerifier NO_EXCEPTIONS = (host, session) -> false;
 
+    // Far above any real EET or CA answer (a few kB); a broken service or a proxy must not run the JVM out of memory.
+    static final int MAX_ANSWER = 1_000_000;
+
     private Http() {}
 
     /** A connection that gives up connecting, and then waiting on each read, after {@code timeout}. */
@@ -67,7 +70,7 @@ final class Http {
 
     /**
      * Reads the answer whatever its status: an error's body is evidence too. Read to the end, so the connection can
-     * serve the next request.
+     * serve the next request. An answer past {@link #MAX_ANSWER} bytes fails the read, so it cannot fill the heap.
      */
     static byte[] read(HttpURLConnection connection) throws IOException {
         InputStream in = connection.getResponseCode() < 400 ? connection.getInputStream() : connection.getErrorStream();
@@ -75,7 +78,10 @@ final class Http {
         try (InputStream stream = in) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
-            for (int n; (n = stream.read(buffer)) != -1; ) out.write(buffer, 0, n);
+            for (int n; (n = stream.read(buffer)) != -1; ) {
+                if (out.size() + n > MAX_ANSWER) throw new IOException("the answer is over " + MAX_ANSWER + " bytes");
+                out.write(buffer, 0, n);
+            }
             return out.toByteArray();
         }
     }
