@@ -59,6 +59,43 @@ public final class EetClient implements AutoCloseable {
         responseSigner = b.responseSigner;
     }
 
+    /**
+     * Checks a stored {@link Result.Exchange} again, for an audit, without sending anything: that its response is a
+     * confirmation of this very message, signed over its Body by the tax office. The certificate is judged at the
+     * time of the answer ({@code dat_prij}), not now, so one that has expired since still passes. Revocation is not
+     * checked, and nothing here says the sale is registered: only that the answer is the tax office's.
+     *
+     * @return why the evidence does not hold, empty when it does
+     */
+    public static Optional<String> audit(Result.Exchange exchange) {
+        return Optional.ofNullable(audit(exchange, ICA_ROOTS, ICA_INTERMEDIATES, TAX_OFFICE));
+    }
+
+    // ponytail: the bundled I.CA roots only; an answer issued under a retired root needs that root kept in the
+    // resources.
+    static @Nullable String audit(
+            Result.Exchange exchange,
+            List<X509Certificate> anchors,
+            List<X509Certificate> intermediates,
+            String organizationIdentifier) {
+        String stored = exchange.response();
+        if (stored == null) return "no response was stored";
+        Soap.Response response;
+        try {
+            response = Soap.parse(stored.getBytes(StandardCharsets.UTF_8));
+        } catch (Soap.InvalidResponseException e) {
+            return e.getMessage();
+        }
+        if (response.pok == null) return "the response is not a confirmation";
+        String id = response.messageId;
+        if (id == null || !id.equalsIgnoreCase(exchange.messageId().toString())) {
+            return "the response answers message " + id + ", not " + exchange.messageId();
+        }
+        OffsetDateTime at = response.receivedAt;
+        if (at == null) return "the response has no dat_prij to check the certificate at";
+        return Soap.verify(response.document, anchors, intermediates, organizationIdentifier, at.toInstant());
+    }
+
     /** A builder for a client that sends to {@code environment}, signing with {@code signer}. */
     public static Builder builder(Environment environment, Signer signer) {
         return new Builder(environment, signer);

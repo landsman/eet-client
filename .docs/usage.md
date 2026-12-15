@@ -47,6 +47,11 @@ The answer is trusted only when it is signed over its Body by a certificate of t
 (`organizationIdentifier=NTRCZ-72080043`) issued under I.CA's root, valid at the time of reading. Revocation is not
 checked, so reading an answer makes no network call.
 
+To check a stored `exchange()` again later, for an audit, call `EetClient.audit(exchange)`: it is empty when the
+response is a confirmation of that message signed by the tax office, and otherwise says why not. The certificate is
+judged at the time of the answer, so one that has expired since still passes. It sends nothing, does not check
+revocation, and does not say the sale is registered.
+
 The connection is the JDK's `HttpURLConnection`, so the JVM's settings for it apply here too: the proxy properties,
 `http.keepAlive`, and `http.maxConnections`, which keeps at most 5 idle connections per host. When sending for many
 merchants at once, raise it, or every send past the fifth at a time opens a connection with a new TLS handshake.

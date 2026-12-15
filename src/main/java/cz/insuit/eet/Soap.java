@@ -15,6 +15,7 @@ import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
@@ -178,6 +179,7 @@ final class Soap {
     /** A response as parsed: exactly one of {@code pok} and {@code errorCode} is set. */
     static final class Response {
         final @Nullable String messageId;
+        final @Nullable OffsetDateTime receivedAt;
         final @Nullable String pok;
         final boolean test;
         final @Nullable Integer errorCode;
@@ -187,6 +189,7 @@ final class Soap {
 
         Response(
                 @Nullable String messageId,
+                @Nullable OffsetDateTime receivedAt,
                 @Nullable String pok,
                 boolean test,
                 @Nullable Integer errorCode,
@@ -194,6 +197,7 @@ final class Soap {
                 List<Result.Warning> warnings,
                 Document document) {
             this.messageId = messageId;
+            this.receivedAt = receivedAt;
             this.pok = pok;
             this.test = test;
             this.errorCode = errorCode;
@@ -222,6 +226,15 @@ final class Soap {
 
         Element hlavicka = only(odpoved, EET_NS, "Hlavicka");
         String messageId = hlavicka == null ? null : attribute(hlavicka, "uuid_zpravy");
+        OffsetDateTime receivedAt = null;
+        String datPrij = hlavicka == null ? null : attribute(hlavicka, "dat_prij");
+        if (datPrij != null) {
+            try {
+                receivedAt = OffsetDateTime.parse(datPrij);
+            } catch (DateTimeParseException e) {
+                throw new InvalidResponseException("not a time: " + datPrij);
+            }
+        }
         List<Result.Warning> warnings = new ArrayList<>();
         for (Element w : children(odpoved, EET_NS, "Varovani")) {
             warnings.add(new Result.Warning(
@@ -230,13 +243,14 @@ final class Soap {
         Element potvrzeni = only(odpoved, EET_NS, "Potvrzeni");
         String pok = potvrzeni == null ? null : attribute(potvrzeni, "pok");
         if (potvrzeni != null && pok != null) {
-            return new Response(messageId, pok, isTrue(potvrzeni, "test"), null, "", warnings, doc);
+            return new Response(messageId, receivedAt, pok, isTrue(potvrzeni, "test"), null, "", warnings, doc);
         }
         Element chyba = only(odpoved, EET_NS, "Chyba");
         String code = chyba == null ? null : attribute(chyba, "kod");
         if (chyba != null && code != null) {
             return new Response(
                     messageId,
+                    receivedAt,
                     null,
                     isTrue(chyba, "test"),
                     integer(code),
