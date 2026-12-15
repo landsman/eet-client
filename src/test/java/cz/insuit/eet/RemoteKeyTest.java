@@ -20,15 +20,19 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledForJreRange;
+import org.junit.jupiter.api.condition.JRE;
 import org.w3c.dom.Document;
 
 /**
  * What the issue on remote KMS signing asks: a key the JVM cannot read, signed through a JCA provider, works with
  * {@code Signer.of} as it is. The "KMS" here is the test keystore's key behind {@link Kms}.
  */
+// Provider(String, String, String) is Java 9+; JDK 8 has only the double-version one, deprecated since.
+@EnabledForJreRange(min = JRE.JAVA_9)
 class RemoteKeyTest {
 
-    private static final Provider KMS = new KmsProvider();
+    private static @Nullable Provider kms;
 
     private static final class KmsProvider extends Provider {
         private static final long serialVersionUID = 1;
@@ -44,12 +48,13 @@ class RemoteKeyTest {
 
     @BeforeAll
     static void register() {
-        Security.addProvider(KMS);
+        kms = new KmsProvider();
+        Security.addProvider(kms);
     }
 
     @AfterAll
     static void unregister() {
-        Security.removeProvider(KMS.getName());
+        Security.removeProvider("test-kms");
     }
 
     /** What a KMS hands out: a key id, no key material. */
