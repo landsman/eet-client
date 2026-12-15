@@ -76,14 +76,22 @@ final class Http {
         InputStream in = connection.getResponseCode() < 400 ? connection.getInputStream() : connection.getErrorStream();
         if (in == null) return new byte[0];
         try (InputStream stream = in) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            // A declared length over the cap is refused before a byte is read.
+            if (connection.getContentLengthLong() > MAX_ANSWER_BYTES) throw tooBig(connection);
+            ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
             byte[] buffer = new byte[8192];
             for (int n; (n = stream.read(buffer)) != -1; ) {
-                if (out.size() + n > MAX_ANSWER_BYTES) throw new IOException("the answer is over " + MAX_ANSWER_BYTES / 1_000_000 + " MB");
+                if (out.size() + n > MAX_ANSWER_BYTES) throw tooBig(connection);
                 out.write(buffer, 0, n);
             }
             return out.toByteArray();
         }
+    }
+
+    // Closes the socket, so the JDK does not try to drain the rest of an answer nobody will read.
+    private static IOException tooBig(HttpURLConnection connection) {
+        connection.disconnect();
+        return new IOException("the answer is over " + MAX_ANSWER_BYTES / 1_000_000 + " MB");
     }
 
     private static SSLSocketFactory defaultTls() {
