@@ -40,7 +40,7 @@ public final class Submission extends Value {
         return new Submission(UUID.randomUUID(), false, verification, sale);
     }
 
-    /** This attempt's {@code uuid_zpravy}; new for every attempt, never reused. */
+    /** This attempt's {@code uuid_zpravy}; new for every attempt that is sent; a message that could not be signed may be sent again as it is. */
     public UUID messageId() {
         return messageId;
     }
