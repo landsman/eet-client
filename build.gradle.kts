@@ -84,7 +84,8 @@ tasks.jar {
 val spec = layout.projectDirectory.dir("spec")
 
 // A signing key for the tests, made by keytool at build time, so no private key is ever committed. CN is a
-// playground EIČ, as a real cash register certificate carries the taxpayer's.
+// playground EIČ, as a real cash register certificate carries the taxpayer's; the organizationIdentifier lets it
+// stand in for the tax office's certificate when a test signs a response.
 val testKeystore = layout.buildDirectory.file("test-keystore/test.p12")
 val makeTestKeystore =
     tasks.register<Exec>("makeTestKeystore") {
@@ -116,7 +117,7 @@ val makeTestKeystore =
             "-validity",
             "3650",
             "-dname",
-            "CN=CZ00000019, C=CZ",
+            "CN=CZ00000019, OID.2.5.4.97=NTRCZ-72080043, C=CZ",
         )
     }
 

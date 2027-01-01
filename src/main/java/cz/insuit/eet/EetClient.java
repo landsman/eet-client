@@ -59,6 +59,62 @@ public final class EetClient implements AutoCloseable {
         responseSigner = b.responseSigner;
     }
 
+    /**
+     * Checks a stored {@link Result.Exchange} again, for an audit, without sending anything. Keep the request and the
+     * response byte for byte, and the {@link Environment} they were sent to: a changed character breaks the
+     * signature.
+     *
+     * <p>It holds when the response is a confirmation (POK) of the exchange's message id, signed over its Body by
+     * the tax office, from that environment (a playground answer is no evidence in production), and the request is
+     * an unchanged signed message carrying the same id. The certificate is judged at the time the answer says it was
+     * given ({@code dat_prij}), not now, so one that has expired since still passes.
+     *
+     * <p>What a pass does not prove: the request and the answer are tied only by the message id, because the answer
+     * carries nothing of the sale, and whose certificate signed the request is not judged. The time is the signer's
+     * own word, and revocation is not checked, so a leaked key of an expired tax office certificate could forge an
+     * answer. Only confirmations are audited: an error or a dry run is reported as not a confirmation. The roots
+     * are the I.CA ones this library bundles, so a root it retires would fail the old answers it issued: retired
+     * roots stay.
+     *
+     * @return why the evidence does not hold, empty when nothing is wrong
+     */
+    public static Optional<String> auditProblem(Result.Exchange exchange, Environment environment) {
+        return Optional.ofNullable(auditProblem(exchange, environment, ICA_ROOTS, ICA_INTERMEDIATES, TAX_OFFICE));
+    }
+
+    static @Nullable String auditProblem(
+            Result.Exchange exchange,
+            Environment environment,
+            List<X509Certificate> anchors,
+            List<X509Certificate> intermediates,
+            String organizationIdentifier) {
+        String stored = exchange.response();
+        if (stored == null) return "no response was stored";
+        Soap.Response response;
+        try {
+            response = Soap.parse(stored.getBytes(StandardCharsets.UTF_8));
+        } catch (Soap.InvalidResponseException e) {
+            return e.getMessage();
+        }
+        if (response.pok == null) return "the response is not a confirmation: it is an error or a dry run";
+        String id = response.messageId;
+        if (id == null || !id.equalsIgnoreCase(exchange.messageId().toString())) {
+            return "the response answers message " + id + ", not " + exchange.messageId();
+        }
+        if (response.test != (environment == Environment.PLAYGROUND)) {
+            return "test=" + response.test + " in an answer from " + environment;
+        }
+        OffsetDateTime at = response.receivedAt;
+        if (at == null) return "the response has no valid dat_prij to check the certificate at";
+        String requestProblem = Soap.requestProblem(exchange.request(), exchange.messageId());
+        if (requestProblem != null) return requestProblem;
+        try {
+            return Soap.verify(response.document, anchors, intermediates, organizationIdentifier, at.toInstant());
+        } catch (IllegalArgumentException e) {
+            return "dat_prij is out of range: " + at;
+        }
+    }
+
     /** A builder for a client that sends to {@code environment}, signing with {@code signer}. */
     public static Builder builder(Environment environment, Signer signer) {
         return new Builder(environment, signer);
